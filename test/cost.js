@@ -1,0 +1,3 @@
+const m=()=>p.evaluate(async()=>{const t=[];let l=performance.now();const e=l+900;await new Promise(d=>{const f=()=>{const q=performance.now();t.push(q-l);l=q;q<e?requestAnimationFrame(f):d()};requestAnimationFrame(f)});return t.reduce((a,b)=>a+b)/t.length});
+const base=await m();console.log('COST all on',base.toFixed(1),'ms');
+for(const k of ['ssr','ao','volumetric','motionBlur','bloom','taa']){await p.evaluate(async k=>{window.__o=__settings[k];__settings[k]=k==='volumetric'?0:false;__game.rebuildPost();},k);await p.waitForTimeout(700);await m();const x=await m();console.log('COST',k,(base-x).toFixed(1),'ms');await p.evaluate(k=>{__settings[k]=__o;__game.rebuildPost()},k);await p.waitForTimeout(400);}

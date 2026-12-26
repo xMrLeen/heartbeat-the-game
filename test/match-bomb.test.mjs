@@ -1,0 +1,2 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { play } from './lib/play.mjs';
+test('bomb: rounds are played, bombs get planted, sides swap', () => { let atk = new Set(); const r = play('bomb', 420, { seed: 2, limit: 9, each: m => atk.add(m.mode.atk) }); assert.deepEqual(r.bad, []); assert.ok(r.ev.round >= 5, `${r.ev.round}`); assert.ok(r.ev.planted >= 1, 'planted'); assert.equal(atk.size, 2); });

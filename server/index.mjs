@@ -1,0 +1,11 @@
+// Serves the built game to this computer. Other computers can connect only after a LAN game was opened (see lan.mjs).
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { exec } from 'node:child_process'; import { Lan } from './lan.mjs';
+const root = path.resolve(process.env.HEARTBEAT_DIST ?? fileURLToPath(new URL('../dist', import.meta.url))), port = +(process.env.HEARTBEAT_PORT ?? 8137), T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.glb': 'model/gltf-binary', '.ogg': 'audio/ogg', '.woff2': 'font/woff2' };
+const open = () => { if (!process.argv.includes('--no-open') && process.platform === 'win32') exec(`start "" http://localhost:${port}`); };
+const handler = (q, r) => {
+  let f; try { const u = new URL(q.url, 'http://x').pathname; if (u === '/lan.json') { r.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(lan.info())); return; } f = path.resolve(root, '.' + decodeURIComponent(u)); } catch { r.writeHead(400).end(); return; }
+  if (f !== root && !f.startsWith(root + path.sep)) { r.writeHead(403).end(); return; } if (f === root) f = path.join(root, 'index.html');
+  fs.stat(f, (e, s) => { if (e || !s.isFile()) { r.writeHead(404).end('Not found'); return; } r.writeHead(200, { 'Content-Type': T[path.extname(f)] ?? 'application/octet-stream', 'Content-Length': s.size, 'Cache-Control': f.includes('assets') ? 'max-age=3600' : 'no-cache', 'X-Content-Type-Options': 'nosniff' }); fs.createReadStream(f).pipe(r); });
+};
+const lan = new Lan(handler, +(process.env.HEARTBEAT_LAN_PORT ?? port + 3));
+lan.attach(http.createServer(handler)).on('error', e => { if (e.code === 'EADDRINUSE') { console.log(`Port ${port} is already in use: Heartbeat the Game is probably running. Opening it.`); open(); setTimeout(() => process.exit(0), 800); } else throw e; }).listen(port, '127.0.0.1', () => { console.log(`Heartbeat the Game: http://localhost:${port}   (close this window to stop)`); open(); });

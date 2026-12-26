@@ -1,0 +1,1 @@
+await p.evaluate(()=>{const g=__game,s=g.session.me.mover.s;Object.assign(s,{x:6,y:0,z:2});g.prev={...s};g.view.yaw=1.57;g.active=true;g.session.match.explode({x:2.6,y:.1,z:2.6},null,.5);g.session.me.body.hp=100});for(let i=0;i<6;i++){await p.waitForTimeout(60);await shot('b'+i);}

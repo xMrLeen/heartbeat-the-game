@@ -1,0 +1,3 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { play } from './lib/play.mjs';
+test('domination: zones change hands and score', () => { const r = play('dom', 180); assert.deepEqual(r.bad, []); assert.ok(r.ev.zone >= 5, `${r.ev.zone}`); assert.ok(r.m.teams[0] + r.m.teams[1] > 60 || r.ev.over); assert.ok(r.msPerTick < 3, `${r.msPerTick}`); });
+test('hardpoint: the zone moves and is fought over', () => { const r = play('hardpoint', 180); assert.deepEqual(r.bad, []); assert.ok(r.ev.msg >= 2); assert.ok(r.m.teams[0] + r.m.teams[1] > 40); assert.ok(r.ev.kill > 12); });

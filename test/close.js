@@ -1,0 +1,7 @@
+// Soldiers from close up, holding every kind of gun.
+await p.evaluate(()=>{const g=__game,me=g.session.me;__settings.sway=false;g._tick=()=>{};g.session.match.step=()=>{};g.vm.root.visible=false;g.vm.update=()=>{g.vm.root.visible=false};g.men.tick=()=>{};window.__look=(list,x,z,yaw,pitch)=>{Object.assign(me.mover.s,{x,y:0,z,vx:0,vz:0,speed:0});g.prev={...me.mover.s};g.view.yaw=yaw;g.view.pitch=pitch;const ps=g.session.players.filter(q=>q!==me);ps.forEach((q,i)=>{const o=list[i];q.alive=!!o;if(!o)return;const s={x:0,y:0,z:0,vx:0,vz:0,yaw:0,pitch:0,eye:1.66,lean:0,speed:0,dist:0,sprinting:false,grounded:true,gait:0,low:0,act:false,t:0,...o};s.kind={akm:'rifle',smg:'smg',sniper:'sniper',pistol:'pistol'}[o.g??'akm'];q.slot=o.g==='pistol'?1:0;if(o.g!=='pistol'&&q.guns[0])q.guns[0]=Object.assign(Object.create(Object.getPrototypeOf(q.guns[0])),q.guns[0],{id:o.g??'akm'});q.team=i%2;q.renderState=()=>s});g.men.clear()}});
+const go=async(n,...a)=>{await p.evaluate(a=>__look(...a),a);await p.waitForTimeout(700);await shot(n)};
+await go('front',[{x:5.3,z:-.6,yaw:3.5},{x:6.0,z:-.7,yaw:3.0,g:'smg'},{x:6.75,z:-.6,yaw:2.7,g:'pistol'}],6,1.1,0,-.16);
+await go('side',[{x:5.2,z:-.7,yaw:1.6},{x:6.6,z:-.9,yaw:-1.5,g:'sniper'}],6,1.1,0,-.16);
+await go('move',[{x:5.2,z:-1,yaw:2.6,speed:5.5,vx:-2.6,vz:4.4,sprinting:true,dist:.6},{x:6.1,z:-1,yaw:3.1,eye:1.1},{x:7,z:-1,yaw:3.6,speed:3,vx:1,vz:2.8,dist:.4}],6,1.1,0,-.2);
+await go('face',[{x:6,z:.1,yaw:3.3}],6.05,1.15,0,-.05);

@@ -1,0 +1,2 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { play } from './lib/play.mjs';
+test('hostage rescue: rounds are decided and hostages are freed', () => { let freed = 0, rounds = 0; for (const seed of [1, 2]) { const r = play('hostage', 240, { limit: 99, seed }); assert.deepEqual(r.bad, []); freed += r.ev.freed ?? 0; rounds += r.ev.round ?? 0; } assert.ok(rounds >= 8, `${rounds} rounds`); assert.ok(freed >= 1, 'freed'); });
