@@ -1,6 +1,7 @@
 # Heartbeat the Game
 
-**Play it: https://xmrleen.github.io/heartbeat-the-game/** (current Chrome or Edge on a PC, mouse and keyboard)
+**Play it: https://xmrleen.github.io/heartbeat-the-game/** (current Chrome or Edge on a PC, mouse and keyboard)\
+Clips and pictures: https://xmrleen.github.io/website/heartbeat/
 
 ![Harbour Night](docs/harbour.webp)
 
@@ -43,7 +44,7 @@ There is no ammunition counter on purpose: check the magazine.
 
 `?preset=low|medium|high|ultra`, `?map=yard|souk|harbour|village` and `?gl=1` (WebGL2) in the address override the settings. `HEARTBEAT_DIST=<folder>` serves another build.
 
-`node test/online.mjs [address]` lets two browsers meet over the internet. The published version comes without the 4K textures; `node tools/fetch-assets.mjs` downloads the originals. `node tools/publish.mjs` prepares the public copy.
+`node test/record.mjs <scene> <folder>` records the clips for the website. `node test/online.mjs [address]` lets two browsers meet over the internet. The published version comes without the 4K textures; `node tools/fetch-assets.mjs` downloads the originals. `node tools/publish.mjs` prepares the public copy.
 
 ## Licence
 Code: AGPL-3.0-only, see [LICENSE](LICENSE). It is meant for playing and learning. Please don't sell it. Models, textures and sounds have their own free licences, see [CREDITS.md](CREDITS.md).
