@@ -2,11 +2,16 @@ import { RAPIER, GROUP } from './physics.js'; import { quatEuler, clamp, rng } f
 /** Wooden doors made of separate pieces: bullets knock pieces out, explosions tear the door apart or throw it open. */
 export const DOOR = { nx: 5, ny: 10, th: .045 };
 export class Doors {
-  constructor(phys, list) { this.phys = phys; this.list = (list ?? []).map((d, i) => this._make(d, i)); }
+  constructor(phys, list) { this.phys = phys; this.src = list ?? []; this.list = this.src.map((d, i) => this._make(d, i)); }
+  /** Whole, closed doors for a new match. */
+  reset() { this.list.forEach((D, i) => { this.phys.world.removeRigidBody(D.body); D.cells.forEach(c => c.c && this.phys.meta.delete(c.c.handle)); this.list[i] = this._make(this.src[i], i); }); }
   _make(d, i) {
     const { nx, ny, th } = DOOR, D = { i, ...d, w: d.w ?? 1.1, h: d.h ?? 2.1, a: d.a ?? 0, target: d.a ?? 0, vel: 0, cells: [] }; D.body = this.phys.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(...d.p).setRotation(quatEuler(0, d.ry + D.a, 0)));
     const cw = D.w / nx, ch = D.h / ny; for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const c = this.phys.world.createCollider(RAPIER.ColliderDesc.cuboid(cw / 2, ch / 2, th / 2).setTranslation((x + .5) * cw, (y + .5) * ch, 0).setCollisionGroups(GROUP.static), D.body); this.phys.meta.set(c.handle, { surface: 'wood', door: i, cell: y * nx + x, jmm: 3.4 }); D.cells.push({ hp: 1, c }); } return D;
   }
+  /** A point or direction (dir = true) in the door's own space, and back. Whatever sticks to a door is kept in this space. */
+  local(D, p, dir) { const a = D.ry + D.a, c = Math.cos(a), s = Math.sin(a), x = p.x - (dir ? 0 : D.p[0]), z = p.z - (dir ? 0 : D.p[2]); return { x: x * c - z * s, y: p.y - (dir ? 0 : D.p[1]), z: x * s + z * c }; }
+  world(D, q, dir) { const a = D.ry + D.a, c = Math.cos(a), s = Math.sin(a); return { x: q.x * c + q.z * s + (dir ? 0 : D.p[0]), y: q.y + (dir ? 0 : D.p[1]), z: -q.x * s + q.z * c + (dir ? 0 : D.p[2]) }; }
   /** Centre of a piece in the world. */
   at(D, i) { const { nx, ny } = DOOR, x = (i % nx + .5) * D.w / nx, y = (Math.floor(i / nx) + .5) * D.h / ny, a = D.ry + D.a; return { x: D.p[0] + Math.cos(a) * x, y: D.p[1] + y, z: D.p[2] - Math.sin(a) * x }; }
   breakCell(D, i) { const c = D.cells[i]; if (!c.c) return false; this.phys.meta.delete(c.c.handle); this.phys.world.removeCollider(c.c, false); c.c = null; c.hp = 0; return true; }

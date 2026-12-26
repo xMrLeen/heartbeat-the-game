@@ -1,4 +1,4 @@
-import { Mover, STAND, CROUCH, PRONE } from './movement.js'; import { Gun, WEAPONS } from './weapons.js'; import { Body, BANDAGE_TIME, KIT_TIME } from './body.js'; import { clamp, dirFrom, rng, v } from './math.js';
+import { Mover, STAND, CROUCH, PRONE } from './movement.js'; import { Gun, WEAPONS } from './weapons.js'; import { Body, BANDAGE_TIME, KIT_TIME } from './body.js'; import { clamp, dirFrom, rng, v } from './math.js'; import { applyGun } from './net.js';
 export const NADES = { frag: { name: 'Frag grenade', fuse: 4.0, count: 2 }, flash: { name: 'Flashbang', fuse: 1.7, count: 2 }, smoke: { name: 'Smoke grenade', fuse: 1.5, count: 1 } }, NADE_KEYS = Object.keys(NADES);
 const PIN = .5, THROW = .22; // seconds: pulling the pin, arm movement until the grenade leaves the hand
 /** One fighter: movement, weapons, wounds and actions. People and bots are the same class; only the source of `cmd` differs. */
@@ -8,10 +8,12 @@ export class Player {
   get gun() { return this.guns[this.slot]; }
   get def() { return this.gun?.def ?? WEAPONS.knife; }
   spawn(p, yaw) {
-    if (this.mover) this.mover.dispose(); this.mover = new Mover(this.phys, p, yaw); this.body.reset(); const r = rng(this.id * 977 + (this.spawns = (this.spawns ?? 0) + 1) * 131); this.guns = [this.loadout.primary ? new Gun(this.loadout.primary, r) : null, new Gun(this.loadout.side, r), null]; // own dice per life: client and server see the same fumbles
+    if (this.mover) this.mover.dispose(); this.mover = new Mover(this.phys, p, yaw); this.body.reset(); const r = this.dice = rng(this.id * 977 + (this.spawns = (this.spawns ?? 0) + 1) * 131); this.guns = [this.loadout.primary ? new Gun(this.loadout.primary, r) : null, new Gun(this.loadout.side, r), null]; // own dice per life: client and server see the same fumbles
     this.slot = this.guns[0] ? 0 : 1; this.last = this.guns[0] ? 1 : 2; this.swap = null; this.nades = Object.fromEntries(NADE_KEYS.map(k => [k, this.loadout.nades?.[k] ?? NADES[k].count])); this.nade = NADE_KEYS.find(k => this.nades[k] > 0) ?? 'frag'; this.throwing = null; this.dressing = null; this.melee = null;
     this.alive = true; this.spawnT = 0; this.view = { yaw, pitch: 0 }; this.hist.length = 0; this.stance = STAND; this.calm = 0; this.ads = false; this.calmK = (this.id * 7) % 20; this.using = null;
   }
+  /** Puts a gun into slot i and brings it up. state: see packGun. */
+  take(i, id, state) { const g = this.guns[i] = new Gun(id, this.dice); if (state) applyGun(g, state); if (this.slot !== i) this.last = this.slot; this.slot = i; const half = .16 + g.def.weight * .12; this.swap = { t: half, to: i, half, done: true }; this.dressing = null; }
   remove() { this.mover?.dispose(); this.mover = null; }
   /** Light weapons make fast legs. */
   get pace() { return clamp(1.08 - this.def.weight * .13, .88, 1.08); }

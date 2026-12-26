@@ -34,3 +34,4 @@ kbd { font: 500 13px 'Martian Mono Variable', monospace; background: rgba(228,23
 #marker.head { color: var(--mark); width: 30px; height: 30px; margin: -15px }
 .end { gap: 10px; align-items: center } .btn:disabled { opacity: .5; cursor: default } .btn.go:disabled { background: var(--mark) } #panel .link { font: 500 13px 'Martian Mono Variable', monospace; user-select: all; overflow-wrap: anywhere }
 h1 span { display: block; font-size: .36em; line-height: 1.1; margin-top: .25em; font-weight: 640; letter-spacing: -.01em; color: var(--mark) }
+#pick { position: absolute; left: 50%; top: 70%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; font-size: 14px; white-space: nowrap }

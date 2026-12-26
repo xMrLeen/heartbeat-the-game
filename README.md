@@ -22,13 +22,14 @@ After changing code: `npx vite build`, or `npm run dev` for live reloading (with
 Until a LAN game is opened, the server only answers this computer. Everybody uses their own graphics settings. Browsers allow WebGPU only on `localhost`, so guests automatically get WebGL2.
 
 ## Controls
-WASD move, Shift sprint, Alt walk slowly, Space jump, C crouch, X prone, Q/E lean, left mouse fire, right mouse aim, R swap magazine, hold R check the magazine, T top up with loose rounds, B fire mode, 1/2/3 or wheel weapons, 4/5/6 choose frag, flash or smoke, G hold to cook and release to throw, H bandage and then med kit, V heat view in the sniper scope, F door/plant/defuse/free, Tab scoreboard, Esc menu
+WASD move, Shift sprint, Alt walk slowly, Space jump, C crouch, X prone, Q/E lean, left mouse fire, right mouse aim, R swap magazine, hold R check the magazine, T top up with loose rounds, B fire mode, 1/2/3 or wheel weapons, 4/5/6 choose frag, flash or smoke, G hold to cook and release to throw, H bandage and then med kit, V heat view in the sniper scope, F door/pick up a weapon/plant/defuse/free, Tab scoreboard, Esc menu
 
 There is no ammunition counter on purpose: check the magazine.
 
 ## Rules worth knowing
 - Head: always fatal. Chest: sniper 1 hit, rifle and Eagle 2, Micro 9 and pistol 3. An arm in front of the chest does not protect it. The same for people and bots.
 - Standing still or crouching is precise, running and jumping is not. The crosshair shows the spread and sits where the gun points.
+- The dead drop their weapon with the ammunition that is left in it. F swaps it for your own; from the same model you take the magazines.
 - One med kit per life: 5 seconds, +50 health, clears dressed wounds. Bandage first; a hit interrupts it.
 - Bomb and Hostage Rescue start every round with 15 seconds of buying (keys 1 to 7, Enter = ready). Start $3000, win $3250, loss $2200, kill, plant, defuse or freeing a hostage $300. Survivors keep their equipment, after four rounds the sides change and everybody starts again.
 - A planted bomb has to be defused even when all attackers are dead. In Hostage Rescue dead defenders do not end the round: the hostages must reach EXIT.

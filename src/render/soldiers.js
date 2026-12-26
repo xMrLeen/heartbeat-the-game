@@ -74,12 +74,20 @@ export class Soldiers {
   }
   _lay(b) { const J = b.rag.joints(), sh = J.shR.clone().sub(J.shL), sp = J.neck.clone().sub(J.pelvis), f = sp.clone().cross(sh).normalize(), up = J.head.clone().sub(J.neck).normalize(); J.aim = f; b.rig.hold = false; b.rig.apply(J, f, up); }
   /** Turns the living soldier into a falling body. */
-  die(p, dir, zone, power = 1) { const m = this.men.get(p.id); if (!m?.J) return; m.dead = true; this.men.delete(p.id); const s = m.s, rag = new Ragdoll(m.J, V(s.vx, 0, s.vz), zone, dir ? v3(dir).setY((dir.y ?? 0) * .4 + .05) : V(), power, this.phys); const b = { rig: m.rig, rag, t: 0 }; if (m.rig.gun) { const h = this.phys.ray(m.J.gun, { x: 0, y: -1, z: 0 }, 4), g = m.rig.gun; if (h) { g.position.set(h.point.x, h.point.y + .02, h.point.z); g.rotation.set(0, s.yaw + 1.1, Math.PI / 2, 'YXZ'); } } this.bodies.push(b); while (this.bodies.length > 8) this._free(this.bodies.shift().rig); this._lay(b); }
+  die(p, dir, zone, power = 1) { const m = this.men.get(p.id); if (!m?.J) return; m.dead = true; this.men.delete(p.id); const s = m.s, rag = new Ragdoll(m.J, V(s.vx, 0, s.vz), zone, dir ? v3(dir).setY((dir.y ?? 0) * .4 + .05) : V(), power, this.phys); const b = { rig: m.rig, rag, t: 0 }; m.rig.gun?.removeFromParent(); m.rig.gun = null; m.rig.gid = null; /* it lies on the ground now, see Drops */ this.bodies.push(b); while (this.bodies.length > 8) this._free(this.bodies.shift().rig); this._lay(b); }
   clear() { for (const b of this.bodies) this._free(b.rig); this.bodies = []; for (const m of this.men.values()) this._free(m.rig); this.men.clear(); }
   get moving() { return this.men.size > 0 || this.bodies.some(b => b.rag.t < 4.5); }
 }
 /** Doors: one wooden and one iron mesh each. Broken pieces are taken out of the index, so the holes are real and cost nothing. */
 const IRON = new THREE.MeshStandardNodeMaterial({ color: 0x17120e, roughness: .82, metalness: .25 });
+export class Drops {
+  /** Weapons on the ground. */
+  constructor(scene, guns) { this.scene = scene; this.guns = guns; this.map = new Map(); }
+  sync(dt, list) {
+    let moved = false; const live = new Set(); for (const d of list) { live.add(d.id); let o = this.map.get(d.id); if (!o) { const g = this.guns[d.gun].clone(); o = { g, t: 0 }; this.map.set(d.id, o); this.scene.add(g); } if (o.t > 1) continue; o.t += dt; moved = true; const f = Math.min(1, o.t / .42), h = (1 - f * f) * 1.05; o.g.position.set(d.p.x, d.p.y + .022 + h, d.p.z); o.g.rotation.set((1 - f) * .9, d.yaw + (1 - f) * .7, Math.PI / 2 * f, 'YXZ'); }
+    for (const [id, o] of this.map) if (!live.has(id)) { o.g.removeFromParent(); this.map.delete(id); moved = true; } return moved;
+  }
+}
 export class DoorView {
   constructor(scene, doors, mats, DOOR) {
     this.doors = doors; this.list = doors.list.map(D => {

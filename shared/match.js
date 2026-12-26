@@ -1,11 +1,11 @@
-import { Physics, GROUP } from './physics.js'; import { Bullets, zeroAngle } from './ballistics.js'; import { Player, NADES } from './player.js'; import { Doors } from './doors.js'; import { Nav } from './nav.js'; import { Bot } from './bots.js'; import { makeMode, MODES } from './modes.js'; import { rayBody, worldPose, VITALS } from './pose.js'; import { PRIMARIES, SIDEARMS, WEAPONS } from './weapons.js'; import { clamp, dirFrom, rng, v } from './math.js'; import { MONEY, freshKit, holdStill, purchase } from './shop.js';
+import { Physics, GROUP } from './physics.js'; import { Bullets, zeroAngle } from './ballistics.js'; import { Player, NADES } from './player.js'; import { Doors } from './doors.js'; import { Nav } from './nav.js'; import { Bot } from './bots.js'; import { makeMode, MODES } from './modes.js'; import { rayBody, worldPose, VITALS } from './pose.js'; import { PRIMARIES, SIDEARMS, WEAPONS } from './weapons.js'; import { clamp, dirFrom, rng, v } from './math.js'; import { MONEY, freshKit, holdStill, purchase } from './shop.js'; import { packGun, nearDrop } from './net.js';
 export const TICK = 1 / 60;
 const NAMES = ['Brandt', 'Kowalski', 'Moreau', 'Ilves', 'Hansen', 'Novak', 'Reyes', 'Sato', 'Okafor', 'Lindqvist', 'Marek', 'Dietz', 'Costa', 'Varga', 'Petrov', 'Quinn'];
 /** The authoritative game. Runs in the browser when playing alone and in Node for a LAN game; it knows nothing about graphics. */
 export class Match {
   constructor(o) {
     this.o = { mode: 'tdm', level: 'normal', size: 8, seed: 1, ...o }; this.map = o.map; this.phys = o.phys ?? new Physics(o.map); this.rand = rng(this.o.seed); this.nav = this.o.nav ?? new Nav(this.phys, this.map.bounds); this.doors = new Doors(this.phys, this.map.doors);
-    this.players = new Map(); this.nextId = 1; this.events = []; this.t = 0; this.tick = 0; this.teams = [0, 0]; this.nades = []; this.smokes = []; this.nadeId = 0; this.over = null; this.budget = 1; this.bullets = new Bullets(this.phys, this.o.seed + 5, (b, d, max) => this._actors(b, d, max));
+    this.players = new Map(); this.nextId = 1; this.events = []; this.t = 0; this.tick = 0; this.teams = [0, 0]; this.nades = []; this.smokes = []; this.nadeId = 0; this.drops = []; this.dropId = 0; this.over = null; this.budget = 1; this.bullets = new Bullets(this.phys, this.o.seed + 5, (b, d, max) => this._actors(b, d, max));
     this.mode = makeMode(this, this.o.mode); this.started = false;
   }
   emit(e) { this.events.push(e); } take() { const e = this.events; this.events = []; return e; }
@@ -20,7 +20,7 @@ export class Match {
   removeActor(p) { p.alive = false; p.remove(); this.players.delete(p.id); this.emit({ type: 'left', id: p.id }); }
   removeCivilians() { for (const p of [...this.players.values()]) if (p.civil) this.removeActor(p); }
   start() { this.fill(); this.started = true; this.mode.start(); this.respawnAll(); }
-  respawnAll() { this.nades = []; this.smokes = []; this.bullets.list = []; this.emit({ type: 'reset' }); for (const p of this.players.values()) if (!p.civil) this.spawn(p); }
+  respawnAll() { this.drops = []; this.nades = []; this.smokes = []; this.bullets.list = []; this.emit({ type: 'reset' }); for (const p of this.players.values()) if (!p.civil) this.spawn(p); }
   /** Buying phase: id of an article, or 'ready'. */
   buy(id, what) {
     const p = this.players.get(id); if (!p?.alive || this.mode.phase !== 'buy') return false; if (what === 'ready') { p.ready_ = true; return true; }
@@ -42,10 +42,10 @@ export class Match {
     for (const p of [...this.players.values()]) {
       if (!p.alive) { if (p.team !== 2 && this.mode.canRespawn() && (p.respawn -= dt) <= 0 && !this.over) this.spawn(p); continue; }
       const buy = this.mode.phase === 'buy'; let cmd = p.civil ? this._follow(p) : p.brain ? (buy ? { x: 0, z: 0, yaw: p.view.yaw, pitch: 0 } : p.brain.think(this, dt)) : p.cmd ?? { x: 0, z: 0, yaw: p.view.yaw, pitch: p.view.pitch }; if (this.over) Object.assign(cmd, { fire: false, nade: false }); if (buy) cmd = holdStill(cmd); const before = p.s.dist; for (const e of p.step(cmd, dt)) { this._player(p, e); if (!p.alive) break; } if (!p.alive) continue;
-      if (cmd.useHit && !p.using) { const D = this.doors.near(p.s); if (D) { this.doors.toggle(D, p.s); this.emit({ type: 'door', i: D.i, target: D.target, p: this.doors.at(D, 22) }); } }
+      if (cmd.useHit && !p.using) { const D = this.doors.near(p.s), W = p.civil || this.mode.wants?.(p) ? null : this.dropNear(p); if (W && (!D || W.d < 1)) this.pickUp(p, W.drop); else if (D) { this.doors.toggle(D, p.s); this.emit({ type: 'door', i: D.i, target: D.target, p: this.doors.at(D, 22) }); } }
       if (p.s.dist - before > .03 && Math.floor(p.s.dist / 1.1) !== Math.floor(before / 1.1) && !cmd.slow) this.noise(p.s, p.s.sprinting ? .42 : .2, p); p.hist.push(p.poseState()); if (p.hist.length > 40) p.hist.shift();
     }
-    this.phys.world.step(); this.bullets.step(dt, h => this._hit(h)); this._close(); this._nades(dt); this.mode.tick(dt); this._end();
+    this.phys.world.step(); this.bullets.step(dt, h => this._hit(h)); this._close(); this._nades(dt); if (this.drops.length) { for (const d of this.drops) d.t += dt; if (!this.mode.def.rounds) this.drops = this.drops.filter(d => d.t < 60); } this.mode.tick(dt); this._end();
   }
   noise(q, loud, by) { for (const b of this.players.values()) if (b.brain && b.alive && b !== by) b.brain.hear(q, loud, !by || this.hostile(b, by)); }
   smoky(a, b) { const d = v.sub(b, a), l = v.len(d) || 1; for (const s of this.smokes) { const r = s.r * .82; if (r < .8) continue; const m = v.sub(s.p, a), t = clamp(v.dot(m, d) / l / l, 0, 1); if (v.len(v.sub(m, v.mul(d, t))) < r) return true; } return false; }
@@ -63,13 +63,28 @@ export class Match {
   _actors(b, d, max) { let best = null; for (const p of this.players.values()) { if (!p.alive || b.done?.includes(p) || (p.id === b.owner && b.dist < 3 && !b.hits)) continue; const s = b.lag && p.hist.length ? p.hist[Math.max(0, p.hist.length - 1 - b.lag)] : p.poseState(), h = rayBody(s, b.p, d, best ? best.t : max); if (h) best = { ...h, player: p }; } return best; }
   _hit(h) {
     if (h.kind === 'flesh') { this.emit({ type: 'impact', kind: 'flesh', s: 'flesh', p: h.point, n: h.normal, d: h.dir, e: h.energy, id: h.player.id }); this._damage(h.player, h.zone, h.energy, h.bullet.shooter, h.bullet.def.name, h.dir, h.point); return; }
-    if (h.info.door !== undefined && h.kind !== 'exit') this._door(h.info.door, h.info.cell, h.energy, h.point, h.dir); this.onImpact?.(h); this.emit({ type: 'impact', kind: h.kind, s: h.info.surface, p: h.point, n: { x: h.normal.x, y: h.normal.y, z: h.normal.z }, d: h.dir, e: h.energy, target: h.info.target, by: h.bullet.owner });
+    if (h.info.door !== undefined && h.kind !== 'exit') this._door(h.info.door, h.info.cell, h.energy, h.point, h.dir); this.onImpact?.(h); this.emit({ type: 'impact', kind: h.kind, s: h.info.surface, p: h.point, n: { x: h.normal.x, y: h.normal.y, z: h.normal.z }, d: h.dir, e: h.energy, target: h.info.target, by: h.bullet.owner, ...(h.info.door !== undefined && this._onDoor(h)) });
   }
+  /** Where on the door the round hit, so that the hole can swing with it. */
+  _onDoor(h) { const D = this.doors.list[h.info.door]; return { door: D.i, cell: h.info.cell, lp: this.doors.local(D, h.point), ln: this.doors.local(D, h.normal, true) }; }
   _door(i, cell, energy, p, d) { const out = this.doors.shot(i, cell, energy); if (out.length) this.emit({ type: 'break', i, cells: out, p, d }); }
   _damage(q, zone, energy, by, weapon, dir, point) {
     if (!q.alive || this.over) return; if (by && by !== q && !this.hostile(by, q) && !q.civil) return; if (q.spawnT < 1.2 && by !== q && !this.mode.def.rounds) return; const dmg = q.body.hit(zone, energy, this.rand); q.lastHit = { by: by?.id, t: this.t }; if (q.gun?.act && (zone === 'armL' || zone === 'armR')) q.body.scare(.2); if (q.dressing?.kit) q.dressing = null; q.brain?.hurt(by?.s); this.emit({ type: 'hurt', id: q.id, by: by?.id, zone, dmg: Math.round(dmg), d: dir, p: point }); if (q.body.hp <= 0) this.kill(q, by, weapon, zone, dir);
   }
-  kill(q, by, weapon, zone, dir) { if (!q.alive) return; q.alive = false; q.body.hp = 0; q.killer = by ?? null; q.deaths++; q.respawn = this.mode.def.respawn ?? 1e9; q.using = null; if (by && by !== q && this.hostile(by, q)) { by.kills++; by.score += 100; this.pay(by, MONEY.kill); } this.emit({ type: 'kill', id: q.id, by: by?.id, weapon, zone, d: dir, pose: q.poseState() }); if (!q.civil) this.mode.onKill(q, by); }
+  kill(q, by, weapon, zone, dir) { if (!q.alive) return; q.alive = false; q.body.hp = 0; q.killer = by ?? null; q.deaths++; q.respawn = this.mode.def.respawn ?? 1e9; q.using = null; if (by && by !== q && this.hostile(by, q)) { by.kills++; by.score += 100; this.pay(by, MONEY.kill); } this.emit({ type: 'kill', id: q.id, by: by?.id, weapon, zone, d: dir, pose: q.poseState() }); if (!q.civil) { const g = q.guns[0] ?? q.guns[1]; if (g) this.drop(q, g); this.mode.onKill(q, by); } }
+  /** A weapon falls to the ground with everything that is still in it. */
+  drop(p, gun) {
+    gun.cancel(); const s = p.s, f = dirFrom(s.yaw, 0), o = { x: s.x, y: s.y + .7, z: s.z }, free = this.phys.ray(o, f, .75, GROUP.worldQuery)?.t ?? .75, at = v.mad(o, f, Math.max(0, Math.min(.5, free - .2))), g = this.phys.ray(at, { x: 0, y: -1, z: 0 }, 5, GROUP.worldQuery);
+    this.drops.push({ id: ++this.dropId, gun: gun.id, g: packGun(gun), p: { x: at.x, y: g ? g.point.y : s.y, z: at.z }, yaw: s.yaw + 1.1 + this.rand() * .8, t: 0 }); if (this.drops.length > 18) this.drops.shift();
+  }
+  /** Closest weapon on the ground within reach. */
+  dropNear(p) { return nearDrop(this.drops, p.s); }
+  /** Takes a weapon and leaves the own one of that kind there. From the same model only the magazines are taken. */
+  pickUp(p, drop) {
+    if (!p.ready) return; const i = WEAPONS[drop.gun].slot, own = p.guns[i]; this.drops = this.drops.filter(d => d !== drop); let took = 0;
+    if (own?.id === drop.gun) { own.cancel(); const all = [drop.g.m, ...drop.g.p].filter(n => n > 0), room = own.def.mags + 1 - own.pouch.filter(m => m.n > 0).length; own.pouch = own.pouch.filter(m => m.n > 0); for (const n of all.sort((a, b) => b - a).slice(0, Math.max(0, room))) { own.pouch.push({ n }); took++; } own.loose = Math.min(own.def.loose * 2, own.loose + drop.g.l); this.emit({ type: 'pickup', id: p.id, gun: drop.gun, took }); return; }
+    if (own) this.drop(p, own); p.take(i, drop.gun, drop.g); this.emit({ type: 'pickup', id: p.id, gun: drop.gun });
+  }
   /** Rounds that pass close by are frightening. */
   _close() { for (const b of this.bullets.list) { const a = b.last ?? b.from, seg = v.sub(b.p, a), l = v.len(seg); b.last = { ...b.p }; if (l < .01) continue; for (const p of this.players.values()) { if (!p.alive || p.id === b.owner || b.near?.includes(p.id)) continue; const e = p.eye(), t = clamp(v.dot(v.sub(e, a), seg) / l / l, 0, 1), d = v.len(v.sub(e, v.mad(a, seg, t))); if (d < 2.6 && t > 0 && t < 1) { (b.near ??= []).push(p.id); p.body.scare(.055 * (1.15 - d / 2.6)); this.emit({ type: 'crack', id: p.id, p: v.mad(a, seg, t), speed: v.len(b.v) }); } } } }
   _nades(dt) {
@@ -87,8 +102,7 @@ export class Match {
   _follow(c) { const h = this.mode.host?.find(h => h.id === c.id), cmd = { x: 0, z: 0, yaw: c.view.yaw, pitch: 0, stance: h?.state === 'led' ? 0 : 1 }, l = h?.state === 'led' && this.players.get(h.by); if (!l?.alive) return cmd; const d = Math.hypot(l.s.x - c.s.x, l.s.z - c.s.z); if (d < 1.8 && Math.abs(l.s.y - c.s.y) < 1) return cmd; c.pt = (c.pt ?? 0) - TICK; if ((!c.path || c.pt < 0) && this.budget > 0) { this.budget--; c.pt = .8; c.path = this.nav.path(c.s, l.s, this.rand); } while (c.path?.length > 1 && Math.hypot(c.path[0].x - c.s.x, c.path[0].z - c.s.z) < .5) c.path.shift(); const w = c.path?.[0]; if (w) { cmd.yaw = Math.atan2(-(w.x - c.s.x), -(w.z - c.s.z)); cmd.z = 1; cmd.sprint = d > 5; const D = c.s.speed < .3 && this.doors.near(c.s, 1.4); if (D && Math.abs(D.target) < .3) cmd.useHit = true; } return cmd; }
   _end() { if (this.over) return; const M = this.mode, D = M.def; if (D.teams) { const w = this.teams.findIndex(s => s >= (this.o.limit ?? D.limit)); if (w >= 0 && (!D.rounds || M.phase === 'end')) this._finish(w); else if (!D.rounds && M.time <= 0) this._finish(this.teams[0] === this.teams[1] ? -1 : this.teams[0] > this.teams[1] ? 0 : 1); } else { const l = [...this.players.values()].sort((a, b) => b.kills - a.kills); if (l[0] && (l[0].kills >= (this.o.limit ?? D.limit) || M.time <= 0)) this._finish(l[0].id); } }
   _finish(w) { this.over = { winner: w, t: 12 }; this.emit({ type: 'over', winner: w, teams: !!this.mode.def.teams }); }
-  restart() { this.over = null; this.teams = [0, 0]; for (const p of this.players.values()) p.kills = p.deaths = p.score = 0; this.mode = makeMode(this, this.o.mode); this.t = 0; for (const D of this.doors.list) this._freshDoor(D); this.emit({ type: 'newmatch' }); this.mode.start(); this.respawnAll(); }
-  _freshDoor(D) { const o = this.map.doors[D.i]; this.phys.world.removeRigidBody(D.body); D.cells.forEach(c => c.c && this.phys.meta.delete(c.c.handle)); this.doors.list[D.i] = this.doors._make(o, D.i); }
+  restart() { this.over = null; this.teams = [0, 0]; for (const p of this.players.values()) p.kills = p.deaths = p.score = 0; this.mode = makeMode(this, this.o.mode); this.t = 0; this.doors.reset(); this.emit({ type: 'newmatch' }); this.mode.start(); this.respawnAll(); }
   dispose() { this.phys.world.free(); }
 }
 export { NADES, PRIMARIES, SIDEARMS };
